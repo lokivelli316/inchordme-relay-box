@@ -83,7 +83,17 @@
     if(!frame)return;
     var src = (mode==='embed') ? validUrl(urlFor(id)) : './platforms/'+p.id+'/index.html?bay='+side;
     if(!src) {notify('Invalid platform URL; restoring own workspace.');state[side+'Mode']='local';return setPane(side);}
-    frame.src=src;$(side+'Title').textContent=p.name;
+    // SITE FRAME mode loads an address the operator typed. Sandbox it before
+    // loading: it can't navigate this page, and a page on THIS origin (every
+    // lokivelli316.github.io site shares it) gets an opaque origin, so it can
+    // never read the vault. OWN PAGE mode is this app's own pages and needs the
+    // shared vault, so it stays unsandboxed.
+    var sandboxed=(mode==='embed');
+    if(sandboxed){
+      var sameOrigin=false;try{sameOrigin=new URL(src,location.href).origin===location.origin;}catch(e){}
+      frame.setAttribute('sandbox','allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads'+(sameOrigin?'':' allow-same-origin'));
+    }else frame.removeAttribute('sandbox');
+    frame.src='about:blank';frame.src=src;$(side+'Title').textContent=p.name;
     $(side+'Foot').textContent=(mode==='embed')?'SITE FRAME: some sites reject iframe embedding; OPEN ↗ is the fallback.':'OWN PAGE: notes + shared browser vault inbox. External provider chats stay separate.';
     document.querySelectorAll('[data-side="'+side+'"][data-action]').forEach(function(b){b.classList.toggle('active',b.dataset.action===(mode==='embed'?'embed':'local'));});
     saveState();
@@ -112,7 +122,7 @@
     $('checkRelay').addEventListener('click',async function(){
       var v=$('relayUrl').value.trim();if(!validUrl(v)){$('relayStatus').textContent='Enter a valid relay backend URL first.';return;}
       $('relayStatus').textContent='Checking relay endpoint...';
-      try{var res=await fetch(v.replace(/\/+$/,'')+'/health',{mode:'cors',credentials:'include',signal:AbortSignal.timeout(9000)});if(!res.ok)throw Error('HTTP '+res.status);var payload=await res.json();$('relayStatus').textContent='Relay responding. OAuth connections are not verified by a health check. '+JSON.stringify(payload).slice(0,280);}
+      try{var res=await fetch(v.replace(/\/+$/,'')+'/health',{mode:'cors',credentials:'omit',signal:AbortSignal.timeout(9000)});if(!res.ok)throw Error('HTTP '+res.status);var payload=await res.json();$('relayStatus').textContent='Relay responding. OAuth connections are not verified by a health check. '+JSON.stringify(payload).slice(0,280);}
       catch(e){$('relayStatus').textContent='No accessible relay: '+e.message+' . Vault and internal handoffs still work.';}
     });
   }
